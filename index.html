@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0d1c24" />
+    <title>千里入画 · 雅集内测预览</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%23122731'/%3E%3Cpath d='M4 48 L22 22 L34 36 L47 16 L60 48 Z' fill='%23338b74'/%3E%3Cpath d='M18 48 L36 26 L56 48 Z' fill='%231d5572'/%3E%3Ccircle cx='49' cy='16' r='5' fill='%23c43c2f'/%3E%3C/svg%3E"
+    />
+    <style id="gate-style">
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      html, body {
+        width: 100%; height: 100%; overflow: hidden;
+        background: radial-gradient(circle at 50% 35%, #16303c 0%, #0b1820 62%, #071016 100%);
+        color: #ede4cf;
+        font-family: "Songti SC", "STSong", "Noto Serif SC", "PingFang SC", Georgia, serif;
+      }
+      #pass-gate {
+        position: fixed; inset: 0; z-index: 9999;
+        display: flex; align-items: center; justify-content: center;
+        padding: 20px;
+        background:
+          radial-gradient(ellipse at 50% 24%, rgba(56, 134, 120, 0.14), transparent 58%),
+          radial-gradient(circle at 50% 50%, rgba(12, 26, 34, 0.88), rgba(6, 13, 18, 0.98));
+        transition: opacity 0.45s ease;
+      }
+      #pass-gate.fade-out { opacity: 0; pointer-events: none; }
+      .gate-card {
+        width: min(92vw, 420px);
+        padding: 34px 30px 28px;
+        border-radius: 10px;
+        background: linear-gradient(180deg, rgba(16, 30, 38, 0.94), rgba(10, 20, 26, 0.97));
+        border: 1px solid rgba(213, 178, 106, 0.42);
+        box-shadow: 0 26px 70px rgba(0, 0, 0, 0.65), inset 0 0 0 4px rgba(10, 20, 26, 0.9), inset 0 0 0 5px rgba(213, 178, 106, 0.18);
+        text-align: center;
+      }
+      .gate-seal {
+        display: inline-flex; align-items: center; justify-content: center;
+        width: 44px; height: 44px; border-radius: 6px;
+        background: linear-gradient(145deg, #c63b2d, #99251b);
+        color: #f8f1e1; font-size: 16px; font-weight: 700; line-height: 1.05;
+        letter-spacing: 0.08em;
+        box-shadow: 0 6px 20px rgba(182, 51, 39, 0.42), inset 0 0 0 1px rgba(255, 224, 198, 0.35);
+        margin-bottom: 14px;
+      }
+      .gate-title {
+        font-size: 26px; font-weight: 600; letter-spacing: 0.22em;
+        color: #f6eedc; padding-left: 0.22em;
+      }
+      .gate-sub {
+        margin-top: 8px; font-size: 13px; letter-spacing: 0.14em;
+        color: rgba(213, 178, 106, 0.88);
+      }
+      .gate-divider {
+        height: 1px; margin: 20px 0;
+        background: linear-gradient(90deg, transparent, rgba(213, 178, 106, 0.45), transparent);
+      }
+      .gate-tip {
+        font-size: 13.5px; line-height: 1.65; color: rgba(237, 228, 207, 0.78);
+        margin-bottom: 18px;
+      }
+      .gate-form { display: flex; flex-direction: column; gap: 12px; }
+      .gate-input {
+        width: 100%; height: 46px; padding: 0 16px;
+        border-radius: 6px;
+        background: rgba(6, 14, 19, 0.82);
+        border: 1px solid rgba(213, 178, 106, 0.36);
+        color: #f8f2e4; font-size: 16px; text-align: center;
+        letter-spacing: 0.22em; outline: none;
+        transition: border-color 0.2s ease, box-shadow 0.2s ease;
+      }
+      .gate-input:focus {
+        border-color: #d5b26a;
+        box-shadow: 0 0 0 3px rgba(213, 178, 106, 0.18);
+      }
+      .gate-input::placeholder { letter-spacing: 0.1em; color: rgba(237, 228, 207, 0.36); font-size: 14px; }
+      .gate-btn {
+        height: 46px; border: none; border-radius: 6px; cursor: pointer;
+        background: linear-gradient(135deg, #c23a2c, #99261b);
+        color: #fbf5e7; font-size: 15px; font-weight: 600; letter-spacing: 0.24em;
+        padding-left: 0.24em;
+        box-shadow: 0 8px 24px rgba(176, 46, 34, 0.38), inset 0 1px 0 rgba(255, 228, 196, 0.28);
+        transition: transform 0.15s ease, filter 0.15s ease;
+      }
+      .gate-btn:hover:not(:disabled) { filter: brightness(1.08); transform: translateY(-1px); }
+      .gate-btn:disabled { opacity: 0.6; cursor: wait; }
+      .gate-msg {
+        min-height: 20px; margin-top: 12px; font-size: 13px;
+        color: #e9b96e; letter-spacing: 0.05em;
+      }
+      .gate-msg.err { color: #f07b6e; }
+      .gate-foot {
+        margin-top: 16px; font-size: 11.5px; color: rgba(237, 228, 207, 0.4);
+        letter-spacing: 0.08em;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="pass-gate">
+      <div class="gate-card">
+        <div class="gate-seal" aria-hidden="true">千<br />里</div>
+        <h1 class="gate-title">千里入画</h1>
+        <p class="gate-sub">一画成真 · M6 雅集加密内测</p>
+        <div class="gate-divider"></div>
+        <p class="gate-tip">本卷为内部预览画境，核心画卷与笔墨均已加密封装。<br />请输入观画口令，启封展卷。</p>
+        <form id="gate-form" class="gate-form" autocomplete="off">
+          <input id="gate-code" class="gate-input" type="password" inputmode="text" placeholder="请输入观画口令" autofocus required />
+          <button id="gate-submit" class="gate-btn" type="submit">启封入画</button>
+        </form>
+        <p id="gate-msg" class="gate-msg" aria-live="polite"></p>
+        <p class="gate-foot">建议电脑浏览器佩戴耳机体验 · 仅限授权内测</p>
+      </div>
+    </div>
+
+    <script>
+      (function () {
+        const SESSION_KEY = 'ss_preview_pass_v1';
+        const form = document.getElementById('gate-form');
+        const input = document.getElementById('gate-code');
+        const btn = document.getElementById('gate-submit');
+        const msg = document.getElementById('gate-msg');
+        let cachedVaultBuf = null;
+
+        function setStatus(text, isErr) {
+          msg.textContent = text;
+          msg.className = isErr ? 'gate-msg err' : 'gate-msg';
+        }
+
+        async function loadVault() {
+          if (cachedVaultBuf) return cachedVaultBuf;
+          setStatus('正在请出加密画卷…', false);
+          const res = await fetch('./vault.enc', { cache: 'no-cache' });
+          if (!res.ok) throw new Error('画卷封装文件读取失败 (' + res.status + ')');
+          cachedVaultBuf = await res.arrayBuffer();
+          return cachedVaultBuf;
+        }
+
+        async function decryptVault(buf, rawPass) {
+          const pass = rawPass.trim().toUpperCase();
+          const bytes = new Uint8Array(buf);
+          if (bytes.length < 48 || bytes[0] !== 83 || bytes[1] !== 83 || bytes[2] !== 86 || bytes[3] !== 49) {
+            throw new Error('画卷封装格式校验失败');
+          }
+          const salt = bytes.slice(4, 20);
+          const iv = bytes.slice(20, 32);
+          const ciphertext = bytes.slice(32);
+
+          const enc = new TextEncoder();
+          const baseKey = await crypto.subtle.importKey('raw', enc.encode(pass), 'PBKDF2', false, ['deriveKey']);
+          const aesKey = await crypto.subtle.deriveKey(
+            { name: 'PBKDF2', salt: salt, iterations: 120000, hash: 'SHA-256' },
+            baseKey,
+            { name: 'AES-GCM', length: 256 },
+            false,
+            ['decrypt']
+          );
+          const plainBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: iv }, aesKey, ciphertext);
+          return new Uint8Array(plainBuf);
+        }
+
+        function unpackEntries(plain) {
+          const dv = new DataView(plain.buffer, plain.byteOffset, plain.byteLength);
+          const dec = new TextDecoder();
+          let off = 0;
+          const count = dv.getUint32(off, false); off += 4;
+          const map = new Map();
+          for (let i = 0; i < count; i++) {
+            const kLen = dv.getUint16(off, false); off += 2;
+            const key = dec.decode(plain.subarray(off, off + kLen)); off += kLen;
+            const mLen = dv.getUint16(off, false); off += 2;
+            const mime = dec.decode(plain.subarray(off, off + mLen)); off += mLen;
+            const dLen = dv.getUint32(off, false); off += 4;
+            const data = plain.subarray(off, off + dLen); off += dLen;
+            map.set(key, { mime: mime, data: data });
+          }
+          return map;
+        }
+
+        async function unlock(pass, silentFail) {
+          btn.disabled = true;
+          try {
+            if (!window.crypto || !window.crypto.subtle) {
+              throw new Error('当前环境不支持 Web Crypto 加密解密，请使用 HTTPS 打开');
+            }
+            const buf = await loadVault();
+            setStatus('正在校验口令并解封笔墨…', false);
+            let plain;
+            try {
+              plain = await decryptVault(buf, pass);
+            } catch (_e) {
+              if (!silentFail) setStatus('口令有误，请核对后重试', true);
+              else setStatus('', false);
+              try { sessionStorage.removeItem(SESSION_KEY); } catch (_) {}
+              btn.disabled = false;
+              input.focus();
+              input.select();
+              return;
+            }
+
+            try { sessionStorage.setItem(SESSION_KEY, pass.trim().toUpperCase()); } catch (_) {}
+            setStatus('启封成功，研墨展卷中…', false);
+
+            const entries = unpackEntries(plain);
+            const dec = new TextDecoder();
+            const bodyHtml = dec.decode(entries.get('__body.html').data);
+            const cssText = dec.decode(entries.get('__app.css').data);
+            let jsText = dec.decode(entries.get('__app.js').data);
+
+            // Turn decrypted media & font bytes into in-memory Blob URLs and rebind references
+            for (const [key, item] of entries.entries()) {
+              if (key.startsWith('__')) continue;
+              const blobUrl = URL.createObjectURL(new Blob([item.data], { type: item.mime }));
+              jsText = jsText.split(key).join(blobUrl);
+            }
+
+            // Inject real game CSS + DOM before executing decrypted ES module
+            const appStyle = document.createElement('style');
+            appStyle.textContent = cssText;
+            document.head.appendChild(appStyle);
+
+            const gateStyle = document.getElementById('gate-style');
+            const gateEl = document.getElementById('pass-gate');
+            const frag = document.createRange().createContextualFragment(bodyHtml);
+            document.body.appendChild(frag);
+
+            const jsBlobUrl = URL.createObjectURL(new Blob([jsText], { type: 'text/javascript' }));
+            const modScript = document.createElement('script');
+            modScript.type = 'module';
+            modScript.src = jsBlobUrl;
+            document.head.appendChild(modScript);
+
+            if (gateEl) {
+              gateEl.classList.add('fade-out');
+              setTimeout(() => {
+                gateEl.remove();
+                if (gateStyle) gateStyle.remove();
+              }, 460);
+            }
+          } catch (err) {
+            setStatus('解封异常：' + (err && err.message ? err.message : String(err)), true);
+            btn.disabled = false;
+          }
+        }
+
+        form.addEventListener('submit', function (e) {
+          e.preventDefault();
+          if (!input.value.trim()) return;
+          unlock(input.value, false);
+        });
+
+        // Preload encrypted vault silently in background for instant unlock feel
+        loadVault().then(() => setStatus('', false)).catch(() => {});
+
+        // Auto-unlock within same browser tab session if already verified
+        try {
+          const saved = sessionStorage.getItem(SESSION_KEY);
+          if (saved) {
+            input.value = saved;
+            unlock(saved, true);
+          }
+        } catch (_) {}
+      })();
+    </script>
+  </body>
+</html>
