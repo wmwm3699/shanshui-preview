@@ -71,7 +71,10 @@
       .gate-btn:disabled { opacity: 0.6; cursor: wait; }
       .gate-msg { min-height: 20px; margin-top: 12px; font-size: 13px; color: #e9b96e; letter-spacing: 0.05em; }
       .gate-msg.err { color: #f07b6e; }
-      .gate-foot { margin-top: 16px; font-size: 11.5px; color: rgba(237, 228, 207, 0.4); letter-spacing: 0.08em; }
+      .gate-foot { margin-top: 16px; font-size: 11.5px; color: rgba(237, 228, 207, 0.42); letter-spacing: 0.08em; }
+      .gate-license { margin-top: 8px; font-size: 11px; color: rgba(237, 228, 207, 0.34); letter-spacing: 0.04em; }
+      .gate-license a { color: rgba(213, 178, 106, 0.62); text-decoration: none; border-bottom: 1px dotted rgba(213, 178, 106, 0.36); }
+      .gate-license a:hover { color: rgba(237, 228, 207, 0.82); }
     </style>
   </head>
   <body>
@@ -79,7 +82,7 @@
       <div class="gate-card">
         <div class="gate-seal" aria-hidden="true">千<br />里</div>
         <h1 class="gate-title">千里入画</h1>
-        <p class="gate-sub">一画成真 · 雅集加密内测 (6a91f13)</p>
+        <p class="gate-sub">一画成真 · 雅集加密内测 (e8d3045)</p>
         <div class="gate-divider"></div>
         <p class="gate-tip">本卷为内部预览画境，核心画卷与笔墨均已加密封装。<br />请输入观画口令，启封展卷。</p>
         <form id="gate-form" class="gate-form" autocomplete="off">
@@ -88,17 +91,19 @@
         </form>
         <p id="gate-msg" class="gate-msg" aria-live="polite"></p>
         <p class="gate-foot">建议电脑浏览器佩戴耳机体验 · 仅限授权内测</p>
+        <p class="gate-license"><a href="./fonts/OFL.txt" target="_blank" rel="noopener">Ma Shan Zheng 书法字体许可 (SIL OFL 1.1)</a></p>
       </div>
     </div>
 
     <script>
       (function () {
-        const SESSION_KEY = 'ss_preview_pass_4e708720';
+        const BUILD_TAG = 'e8d3045';
         const form = document.getElementById('gate-form');
         const input = document.getElementById('gate-code');
         const btn = document.getElementById('gate-submit');
         const msg = document.getElementById('gate-msg');
         let cachedVaultBuf = null;
+        let unlockedInMemory = false;
 
         function setStatus(text, isErr) {
           msg.textContent = text;
@@ -108,7 +113,7 @@
         async function loadVault() {
           if (cachedVaultBuf) return cachedVaultBuf;
           setStatus('正在请出加密画卷…', false);
-          const res = await fetch('./vault.enc?v=6a91f13', { cache: 'no-cache' });
+          const res = await fetch('./vault.enc?v=' + BUILD_TAG, { cache: 'no-cache' });
           if (!res.ok) throw new Error('画卷封装文件读取失败 (' + res.status + ')');
           cachedVaultBuf = await res.arrayBuffer();
           return cachedVaultBuf;
@@ -155,7 +160,8 @@
           return map;
         }
 
-        async function unlock(pass, silentFail) {
+        async function unlock(pass) {
+          if (unlockedInMemory) return;
           btn.disabled = true;
           try {
             if (!window.crypto || !window.crypto.subtle) {
@@ -167,16 +173,15 @@
             try {
               plain = await decryptVault(buf, pass);
             } catch (_e) {
-              if (!silentFail) setStatus('口令有误，请核对后重试', true);
-              else setStatus('', false);
-              try { sessionStorage.removeItem(SESSION_KEY); } catch (_) {}
+              setStatus('口令有误，请核对后重试', true);
               btn.disabled = false;
               input.focus();
               input.select();
               return;
             }
 
-            try { sessionStorage.setItem(SESSION_KEY, pass.trim().toUpperCase()); } catch (_) {}
+            unlockedInMemory = true;
+            input.value = '';
             setStatus('启封成功，研墨展卷中…', false);
 
             const entries = unpackEntries(plain);
@@ -222,18 +227,10 @@
         form.addEventListener('submit', function (e) {
           e.preventDefault();
           if (!input.value.trim()) return;
-          unlock(input.value, false);
+          unlock(input.value);
         });
 
         loadVault().then(() => setStatus('', false)).catch(() => {});
-
-        try {
-          const saved = sessionStorage.getItem(SESSION_KEY);
-          if (saved) {
-            input.value = saved;
-            unlock(saved, true);
-          }
-        } catch (_) {}
       })();
     </script>
   </body>
