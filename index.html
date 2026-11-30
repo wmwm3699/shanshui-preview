@@ -79,7 +79,7 @@
       <div class="gate-card">
         <div class="gate-seal" aria-hidden="true">千<br />里</div>
         <h1 class="gate-title">千里入画</h1>
-        <p class="gate-sub">一画成真 · 雅集加密内测 (4620ba7)</p>
+        <p class="gate-sub">一画成真 · 雅集加密内测 (6a91f13)</p>
         <div class="gate-divider"></div>
         <p class="gate-tip">本卷为内部预览画境，核心画卷与笔墨均已加密封装。<br />请输入观画口令，启封展卷。</p>
         <form id="gate-form" class="gate-form" autocomplete="off">
@@ -108,7 +108,7 @@
         async function loadVault() {
           if (cachedVaultBuf) return cachedVaultBuf;
           setStatus('正在请出加密画卷…', false);
-          const res = await fetch('./vault.enc?v=4620ba7', { cache: 'no-cache' });
+          const res = await fetch('./vault.enc?v=6a91f13', { cache: 'no-cache' });
           if (!res.ok) throw new Error('画卷封装文件读取失败 (' + res.status + ')');
           cachedVaultBuf = await res.arrayBuffer();
           return cachedVaultBuf;
