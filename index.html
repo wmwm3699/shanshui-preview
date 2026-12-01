@@ -82,7 +82,7 @@
       <div class="gate-card">
         <div class="gate-seal" aria-hidden="true">千<br />里</div>
         <h1 class="gate-title">千里入画</h1>
-        <p class="gate-sub">一画成真 · 雅集加密内测 (e8d3045)</p>
+        <p class="gate-sub">一画成真 · 雅集加密内测 (5e03dd7)</p>
         <div class="gate-divider"></div>
         <p class="gate-tip">本卷为内部预览画境，核心画卷与笔墨均已加密封装。<br />请输入观画口令，启封展卷。</p>
         <form id="gate-form" class="gate-form" autocomplete="off">
@@ -91,18 +91,19 @@
         </form>
         <p id="gate-msg" class="gate-msg" aria-live="polite"></p>
         <p class="gate-foot">建议电脑浏览器佩戴耳机体验 · 仅限授权内测</p>
-        <p class="gate-license"><a href="./fonts/OFL.txt" target="_blank" rel="noopener">Ma Shan Zheng 书法字体许可 (SIL OFL 1.1)</a></p>
+        <p class="gate-license"><a href="./fonts/OFL.txt" target="_blank" rel="noopener">Ma Shan Zheng 书法字体许可 (SIL OFL 1.1)</a> · <a href="./licenses/THREE-LICENSE.txt" target="_blank" rel="noopener">Three.js 开源许可 (MIT)</a></p>
       </div>
     </div>
 
     <script>
       (function () {
-        const BUILD_TAG = 'e8d3045';
+        const BUILD_TAG = '5e03dd7';
         const form = document.getElementById('gate-form');
         const input = document.getElementById('gate-code');
         const btn = document.getElementById('gate-submit');
         const msg = document.getElementById('gate-msg');
         let cachedVaultBuf = null;
+        let inFlightVaultPromise = null;
         let unlockedInMemory = false;
 
         function setStatus(text, isErr) {
@@ -112,11 +113,22 @@
 
         async function loadVault() {
           if (cachedVaultBuf) return cachedVaultBuf;
+          if (inFlightVaultPromise) {
+            setStatus('正在请出加密画卷…', false);
+            return inFlightVaultPromise;
+          }
           setStatus('正在请出加密画卷…', false);
-          const res = await fetch('./vault.enc?v=' + BUILD_TAG, { cache: 'no-cache' });
-          if (!res.ok) throw new Error('画卷封装文件读取失败 (' + res.status + ')');
-          cachedVaultBuf = await res.arrayBuffer();
-          return cachedVaultBuf;
+          inFlightVaultPromise = (async () => {
+            try {
+              const res = await fetch('./vault.enc?v=' + BUILD_TAG, { cache: 'no-cache' });
+              if (!res.ok) throw new Error('画卷封装文件读取失败 (' + res.status + ')');
+              cachedVaultBuf = await res.arrayBuffer();
+              return cachedVaultBuf;
+            } finally {
+              inFlightVaultPromise = null;
+            }
+          })();
+          return inFlightVaultPromise;
         }
 
         async function decryptVault(buf, rawPass) {
