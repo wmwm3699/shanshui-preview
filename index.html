@@ -82,9 +82,9 @@
       <div class="gate-card">
         <div class="gate-seal" aria-hidden="true">千<br />里</div>
         <h1 class="gate-title">千里入画</h1>
-        <p class="gate-sub">一画成真 · 雅集加密内测 (5e03dd7)</p>
+        <p class="gate-sub">一画成真 · 雅集加密内测 (d5475e4)</p>
         <div class="gate-divider"></div>
-        <p class="gate-tip">本卷为内部预览画境，核心画卷与笔墨均已加密封装。<br />请输入观画口令，启封展卷。</p>
+        <p class="gate-tip">本卷为内部预览画境，核心画卷与笔墨均已分片加密封装。<br />请输入观画口令，启封展卷。</p>
         <form id="gate-form" class="gate-form" autocomplete="off">
           <input id="gate-code" class="gate-input" type="password" inputmode="text" placeholder="请输入观画口令" autofocus required />
           <button id="gate-submit" class="gate-btn" type="submit">启封入画</button>
@@ -97,60 +97,81 @@
 
     <script>
       (function () {
-        const BUILD_TAG = '5e03dd7';
+        const BUILD_TAG = 'd5475e4';
         const form = document.getElementById('gate-form');
         const input = document.getElementById('gate-code');
         const btn = document.getElementById('gate-submit');
         const msg = document.getElementById('gate-msg');
-        let cachedVaultBuf = null;
-        let inFlightVaultPromise = null;
+
+        let cachedCoreBuf = null;
+        let inFlightCorePromise = null;
         let unlockedInMemory = false;
+
+        // Session-scoped non-extractable CryptoKey & unpacked shard caches (purely in closure memory, 0 sessionStorage)
+        let sessionAesKey = null;
+        let runtimeManifest = null;
+        const rawEntries = new Map();
+        const blobUrlMap = new Map();
+        const mediaBlobMap = new Map();
+        const unpackedShards = new Set();
+        const inFlightShards = new Map();
 
         function setStatus(text, isErr) {
           msg.textContent = text;
           msg.className = isErr ? 'gate-msg err' : 'gate-msg';
         }
 
-        async function loadVault() {
-          if (cachedVaultBuf) return cachedVaultBuf;
-          if (inFlightVaultPromise) {
-            setStatus('正在请出加密画卷…', false);
-            return inFlightVaultPromise;
+        async function loadCoreVault() {
+          if (cachedCoreBuf) return cachedCoreBuf;
+          if (inFlightCorePromise) {
+            setStatus('正在请出首屏加密画卷…', false);
+            return inFlightCorePromise;
           }
-          setStatus('正在请出加密画卷…', false);
-          inFlightVaultPromise = (async () => {
+          setStatus('正在请出首屏加密画卷…', false);
+          inFlightCorePromise = (async () => {
             try {
-              const res = await fetch('./vault.enc?v=' + BUILD_TAG, { cache: 'no-cache' });
+              const res = await fetch('./vault-core.enc?v=' + BUILD_TAG, { cache: 'no-cache' });
               if (!res.ok) throw new Error('画卷封装文件读取失败 (' + res.status + ')');
-              cachedVaultBuf = await res.arrayBuffer();
-              return cachedVaultBuf;
+              cachedCoreBuf = await res.arrayBuffer();
+              return cachedCoreBuf;
             } finally {
-              inFlightVaultPromise = null;
+              inFlightCorePromise = null;
             }
           })();
-          return inFlightVaultPromise;
+          return inFlightCorePromise;
         }
 
-        async function decryptVault(buf, rawPass) {
-          const pass = rawPass.trim().toUpperCase();
+        function parseShardHeader(buf) {
           const bytes = new Uint8Array(buf);
           if (bytes.length < 48 || bytes[0] !== 83 || bytes[1] !== 83 || bytes[2] !== 86 || bytes[3] !== 49) {
             throw new Error('画卷封装格式校验失败');
           }
-          const salt = bytes.slice(4, 20);
-          const iv = bytes.slice(20, 32);
-          const ciphertext = bytes.slice(32);
+          return {
+            salt: bytes.slice(4, 20),
+            iv: bytes.slice(20, 32),
+            ciphertext: bytes.slice(32),
+          };
+        }
 
+        async function deriveSessionKeyAndDecryptCore(buf, rawPass) {
+          const pass = rawPass.trim().toUpperCase();
+          const hdr = parseShardHeader(buf);
           const enc = new TextEncoder();
           const baseKey = await crypto.subtle.importKey('raw', enc.encode(pass), 'PBKDF2', false, ['deriveKey']);
           const aesKey = await crypto.subtle.deriveKey(
-            { name: 'PBKDF2', salt: salt, iterations: 120000, hash: 'SHA-256' },
+            { name: 'PBKDF2', salt: hdr.salt, iterations: 120000, hash: 'SHA-256' },
             baseKey,
             { name: 'AES-GCM', length: 256 },
             false,
             ['decrypt']
           );
-          const plainBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: iv }, aesKey, ciphertext);
+          const plainBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: hdr.iv }, aesKey, hdr.ciphertext);
+          return { aesKey: aesKey, plain: new Uint8Array(plainBuf) };
+        }
+
+        async function decryptExtShard(buf) {
+          const hdr = parseShardHeader(buf);
+          const plainBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: hdr.iv }, sessionAesKey, hdr.ciphertext);
           return new Uint8Array(plainBuf);
         }
 
@@ -172,6 +193,90 @@
           return map;
         }
 
+        function registerUnpackedEntries(entries) {
+          for (const [key, item] of entries.entries()) {
+            rawEntries.set(key, item);
+            if (!key.startsWith('__') && !key.startsWith('./assets/')) {
+              if (!mediaBlobMap.has(key)) {
+                mediaBlobMap.set(key, URL.createObjectURL(new Blob([item.data], { type: item.mime })));
+              }
+            }
+          }
+        }
+
+        function ensureChunkBlobUrl(chunkKey) {
+          if (blobUrlMap.has(chunkKey)) return blobUrlMap.get(chunkKey);
+          const meta = runtimeManifest.chunks[chunkKey];
+          if (!meta) throw new Error('未知分片模块: ' + chunkKey);
+          for (const depKey of meta.deps) {
+            ensureChunkBlobUrl(depKey);
+          }
+          const item = rawEntries.get(chunkKey);
+          if (!item) throw new Error('分片尚未解封: ' + chunkKey);
+          const dec = new TextDecoder();
+          let jsCode = dec.decode(item.data);
+
+          // Rewrite static chunk sibling imports (./three-core-*.js) to their instantiated Blob URLs
+          for (const depKey of meta.deps) {
+            const depMeta = runtimeManifest.chunks[depKey];
+            const depBlob = blobUrlMap.get(depKey);
+            if (depMeta && depBlob) {
+              jsCode = jsCode.split('./' + depMeta.fileName).join(depBlob);
+            }
+          }
+          // Rewrite media/font paths (./scroll-hero.jpg, ./brushes/..., ./fonts/...) to Blob URLs
+          for (const [mKey, mBlob] of mediaBlobMap.entries()) {
+            jsCode = jsCode.split(mKey).join(mBlob);
+          }
+
+          const blobUrl = URL.createObjectURL(new Blob([jsCode], { type: 'text/javascript' }));
+          blobUrlMap.set(chunkKey, blobUrl);
+          return blobUrl;
+        }
+
+        function collectRequiredShards(chunkKey, outSet, seen) {
+          if (seen.has(chunkKey)) return;
+          seen.add(chunkKey);
+          const meta = runtimeManifest.chunks[chunkKey];
+          if (!meta) return;
+          if (meta.shard !== 'vault-core.enc' && !unpackedShards.has(meta.shard)) {
+            outSet.add(meta.shard);
+          }
+          for (const depKey of meta.deps) {
+            collectRequiredShards(depKey, outSet, seen);
+          }
+        }
+
+        function loadAndUnpackExtShard(shardName) {
+          if (unpackedShards.has(shardName)) return Promise.resolve();
+          if (inFlightShards.has(shardName)) return inFlightShards.get(shardName);
+          const p = (async () => {
+            try {
+              const res = await fetch('./' + shardName + '?v=' + BUILD_TAG, { cache: 'no-cache' });
+              if (!res.ok) throw new Error('扩展画境分片读取失败 (' + res.status + ')');
+              const buf = await res.arrayBuffer();
+              const plain = await decryptExtShard(buf);
+              registerUnpackedEntries(unpackEntries(plain));
+              unpackedShards.add(shardName);
+            } finally {
+              inFlightShards.delete(shardName);
+            }
+          })();
+          inFlightShards.set(shardName, p);
+          return p;
+        }
+
+        // Global lazy encrypted-shard loader invoked by rewritten import("./chunk.js")
+        window.__ssImport = async function (chunkKey) {
+          const needed = new Set();
+          collectRequiredShards(chunkKey, needed, new Set());
+          if (needed.size > 0) {
+            await Promise.all(Array.from(needed).map(loadAndUnpackExtShard));
+          }
+          const url = ensureChunkBlobUrl(chunkKey);
+          return import(url);
+        };
+
         async function unlock(pass) {
           if (unlockedInMemory) return;
           btn.disabled = true;
@@ -179,11 +284,11 @@
             if (!window.crypto || !window.crypto.subtle) {
               throw new Error('当前环境不支持 Web Crypto 加密解密，请使用 HTTPS 打开');
             }
-            const buf = await loadVault();
-            setStatus('正在校验口令并解封笔墨…', false);
-            let plain;
+            const buf = await loadCoreVault();
+            setStatus('正在校验口令并解封首卷笔墨…', false);
+            let unlocked;
             try {
-              plain = await decryptVault(buf, pass);
+              unlocked = await deriveSessionKeyAndDecryptCore(buf, pass);
             } catch (_e) {
               setStatus('口令有误，请核对后重试', true);
               btn.disabled = false;
@@ -193,19 +298,22 @@
             }
 
             unlockedInMemory = true;
+            sessionAesKey = unlocked.aesKey;
             input.value = '';
             setStatus('启封成功，研墨展卷中…', false);
 
-            const entries = unpackEntries(plain);
-            const dec = new TextDecoder();
-            const bodyHtml = dec.decode(entries.get('__body.html').data);
-            const cssText = dec.decode(entries.get('__app.css').data);
-            let jsText = dec.decode(entries.get('__app.js').data);
+            const entries = unpackEntries(unlocked.plain);
+            registerUnpackedEntries(entries);
+            unpackedShards.add('vault-core.enc');
 
-            for (const [key, item] of entries.entries()) {
-              if (key.startsWith('__')) continue;
-              const blobUrl = URL.createObjectURL(new Blob([item.data], { type: item.mime }));
-              jsText = jsText.split(key).join(blobUrl);
+            const dec = new TextDecoder();
+            runtimeManifest = JSON.parse(dec.decode(entries.get('__manifest.json').data));
+            let bodyHtml = dec.decode(entries.get('__body.html').data);
+            let cssText = dec.decode(entries.get('__app.css').data);
+
+            for (const [mKey, mBlob] of mediaBlobMap.entries()) {
+              bodyHtml = bodyHtml.split(mKey).join(mBlob);
+              cssText = cssText.split(mKey).join(mBlob);
             }
 
             const appStyle = document.createElement('style');
@@ -217,10 +325,13 @@
             const frag = document.createRange().createContextualFragment(bodyHtml);
             document.body.appendChild(frag);
 
-            const jsBlobUrl = URL.createObjectURL(new Blob([jsText], { type: 'text/javascript' }));
+            for (const coreKey of runtimeManifest.coreTopo) {
+              ensureChunkBlobUrl(coreKey);
+            }
+            const entryBlobUrl = ensureChunkBlobUrl(runtimeManifest.entryKey);
             const modScript = document.createElement('script');
             modScript.type = 'module';
-            modScript.src = jsBlobUrl;
+            modScript.src = entryBlobUrl;
             document.head.appendChild(modScript);
 
             if (gateEl) {
@@ -242,7 +353,7 @@
           unlock(input.value);
         });
 
-        loadVault().then(() => setStatus('', false)).catch(() => {});
+        loadCoreVault().then(() => setStatus('', false)).catch(() => {});
       })();
     </script>
   </body>
